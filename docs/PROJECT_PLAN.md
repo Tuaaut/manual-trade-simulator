@@ -1,5 +1,16 @@
 # Manual Trade Simulator
 
+## Documentation Rule
+
+This file is the single source of truth for the project state.
+
+Rules for future updates:
+
+- Every meaningful project change must be reflected here
+- Old status notes should be replaced when they are no longer true
+- New requests that change scope, flow, deployment, or architecture should be recorded here
+- Resume work in future sessions by reading this file first
+
 ## Goal
 
 Build a simple trading practice app for manual decision-making using historical market data.
@@ -173,6 +184,18 @@ Add basic indicators:
 
 Add a journal and session statistics.
 
+### Step 7
+
+Persist session history and settings between reloads.
+
+### Step 8
+
+Plan the market-data refresh workflow for the hosted app without changing the current static showcase architecture yet.
+
+### Step 9
+
+Maintain project state discipline by keeping deployment status, current workflow, and next-step decisions updated in this document.
+
 ## Open Decisions
 
 These do not block the first MVP, but we should decide them later:
@@ -183,6 +206,91 @@ These do not block the first MVP, but we should decide them later:
 - Whether `Skip` should affect score
 - Which chart library to use
 - Where to source and store historical data
+
+## Future Hosted Data Plan
+
+This is a future phase for the hosted version, not a blocker for the current manual-trading showcase.
+
+### Current Hosted Behavior
+
+- Cloud Run currently serves a static built snapshot of market data
+- Historical files are prepared locally from Dukascopy source CSV
+- Runtime JSON files are generated into [app/public/market-data](/Users/woraphu/Documents/ManualTrade-Sim/app/public/market-data)
+- New source data does not appear in production until we refresh data and redeploy
+
+### Why This Is Acceptable For Now
+
+- The current goal is manual practice using historical replay
+- The app does not need live execution or tick-by-tick streaming yet
+- A static snapshot is enough for demo and portfolio showcase use
+
+### Planned Next Hosted Data Step
+
+- Keep the frontend simple and mostly static
+- Move market-data JSON out of the app image in a later phase
+- Add a scheduled server-side refresh flow instead of fetching live data directly in the browser
+
+### Recommended Future Update Policy
+
+- `D1` data refresh: once per day
+- `H4` data refresh: every 4 hours
+- `H1` data refresh: every hour
+
+### Recommended Future Architecture
+
+- Use Dukascopy historical downloads as the upstream source
+- Run a scheduled backend job to pull fresh candles
+- Regenerate normalized JSON files for `H1`, `H4`, and `D1`
+- Store refreshed JSON in cloud storage or another hosted data location
+- Let the frontend load the latest manifest and JSON without needing a full app rebuild each time
+
+### What We Are Not Planning Yet
+
+- Direct browser-to-Dukascopy live API calls
+- Real-time tick streaming in the current frontend
+- Converting the app into a live trading terminal
+
+### Future Investigation Notes
+
+- Verify the best free or low-cost hosted refresh path
+- Compare Cloud Run Job plus Cloud Scheduler versus a simple redeploy workflow
+- Decide whether production data should live in Cloud Storage, a lightweight API, or another hosted file endpoint
+- Keep payload size small enough so the replay app stays fast on web
+
+## Deployment Status
+
+### Current Hosted Environment
+
+- Hosting target: Cloud Run
+- GCP project: `retail-bigquery-project-webapp`
+- Region: `asia-southeast1`
+- Service name: `manual-trade-sim`
+- Public URL: [https://manual-trade-sim-863751637669.asia-southeast1.run.app](https://manual-trade-sim-863751637669.asia-southeast1.run.app)
+
+### Current Deployment Behavior
+
+- Cloud Run serves the built frontend as a static site
+- The deployed app includes the market-data snapshot that existed at build time
+- Production data is not refreshed automatically yet
+- New historical candles require a new data refresh flow in a future phase
+
+### Deployment Files Added
+
+- [app/Dockerfile](/Users/woraphu/Documents/ManualTrade-Sim/app/Dockerfile)
+- [app/server.mjs](/Users/woraphu/Documents/ManualTrade-Sim/app/server.mjs)
+- [app/.dockerignore](/Users/woraphu/Documents/ManualTrade-Sim/app/.dockerignore)
+
+### Current Deployment Workflow
+
+1. Refresh raw data locally when needed
+2. Regenerate runtime market-data JSON
+3. Build the frontend
+4. Deploy to Cloud Run
+
+### Known Current Limitation
+
+- The live app is suitable for demo and manual-practice showcase use
+- It is not yet designed for automatic production data refresh
 
 ## Suggested First Technical Approach
 
@@ -258,6 +366,16 @@ Current MVP progress:
 - Trade setup labels now clarify units:
   - `SL (Pips)`
   - `TP (Pips)`
+- Replay flow now supports `Skip` again without opening a trade
+- Session tracking added:
+  - wins
+  - losses
+  - skips
+  - win rate
+  - realized session P/L
+- Session journal added for the latest replay decisions and closed trades
+- Cloud Run deployment completed for hosted showcase use
+- Cloud Run live URL recorded in this document as the current hosted source
 - Indicator behavior refined:
   - enabling SMA expands the visible history window to use all available pre-setup history
   - the RSI pane is intentionally smaller than the main candle pane

@@ -2,6 +2,12 @@
 
 Project root for the manual trading practice simulator.
 
+## Source Of Truth
+
+[docs/PROJECT_PLAN.md](/Users/woraphu/Documents/ManualTrade-Sim/docs/PROJECT_PLAN.md) is the single source of truth for current status, deployment state, and next steps.
+
+When the project changes, that document should be updated and outdated notes should be replaced.
+
 ## Structure
 
 - [app](/Users/woraphu/Documents/ManualTrade-Sim/app)
@@ -34,6 +40,20 @@ cd app
 npm run dev
 ```
 
+Hosted deployment:
+
+- Cloud Run URL: [https://manual-trade-sim-863751637669.asia-southeast1.run.app](https://manual-trade-sim-863751637669.asia-southeast1.run.app)
+
 ## Next Step
 
-Improve the replay workflow and add simple indicators after the real CSV-based data flow is stable.
+Persist session history and settings between reloads after the new replay journal and session stats flow.
+
+## Future Hosted Data Note
+
+The longer-term hosted-data refresh plan is recorded in [docs/PROJECT_PLAN.md](/Users/woraphu/Documents/ManualTrade-Sim/docs/PROJECT_PLAN.md).
+
+Short version:
+
+- current Cloud Run deploy serves a static snapshot of market data
+- future updates should use scheduled server-side refreshes
+- near-real-time browser data integration is not required for the current manual-practice showcase
