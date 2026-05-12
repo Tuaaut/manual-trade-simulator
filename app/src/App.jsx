@@ -17,6 +17,7 @@ const DEFAULT_TRADE_SETTINGS = {
 }
 const GOLD_CONTRACT_SIZE = 100
 const STARTING_BALANCE = 100000
+const MAX_JOURNAL_ITEMS = 12
 const DEFAULT_INDICATORS = {
   smaEnabled: true,
   smaType: 'simple',
@@ -62,6 +63,14 @@ function formatCurrency(value) {
   }).format(value)
 }
 
+function formatSignedCurrency(value) {
+  if (value > 0) {
+    return `+${formatCurrency(value)}`
+  }
+
+  return formatCurrency(value)
+}
+
 function formatInstrumentLabel(value) {
   if (!value) {
     return ''
@@ -102,6 +111,10 @@ function formatDateInputValue(timestampSeconds) {
   }
 
   return new Date(timestampSeconds * 1000).toISOString().slice(0, 10)
+}
+
+function formatPercent(value) {
+  return `${value.toFixed(1)}%`
 }
 
 function getLatestSetupIndex(candles, futureRevealLimit) {
@@ -340,6 +353,61 @@ function getTradeOverlay(trade, setupCandle, latestVisibleCandle) {
   }
 }
 
+function summarizeTradeResult(trade) {
+  if (!trade || trade.status !== 'closed') {
+    return 'Open'
+  }
+
+  return trade.profitLoss >= 0 ? 'Win' : 'Loss'
+}
+
+function createJournalEntry({
+  type,
+  timeframe,
+  setupCandle,
+  exitCandle = null,
+  trade = null,
+}) {
+  const uniqueId =
+    globalThis.crypto?.randomUUID?.() ??
+    `${setupCandle.time}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+
+  if (type === 'skip') {
+    return {
+      id: uniqueId,
+      type: 'skip',
+      timeframe,
+      setupTime: setupCandle.time,
+      setupLabel: setupCandle.timeLabel,
+      direction: 'skip',
+      resultLabel: 'Skipped setup',
+      profitLoss: 0,
+      detail: 'Moved on without opening a trade.',
+    }
+  }
+
+  const outcome = summarizeTradeResult(trade)
+  return {
+    id: uniqueId,
+    type: 'trade',
+    timeframe,
+    setupTime: trade.setupTime,
+    setupLabel: setupCandle.timeLabel,
+    exitTime: trade.exitTime,
+    exitLabel: exitCandle ? formatTimeLabel(exitCandle.time * 1000, timeframe) : '',
+    direction: trade.direction,
+    resultLabel: outcome,
+    profitLoss: trade.profitLoss ?? 0,
+    detail: `${trade.direction.toUpperCase()} ${formatPrice(trade.entryPrice)} -> ${formatPrice(
+      trade.exitPrice,
+    )}`,
+  }
+}
+
+function appendJournalEntry(currentEntries, entry) {
+  return [entry, ...currentEntries].slice(0, MAX_JOURNAL_ITEMS)
+}
+
 function computeSma(candles, period) {
   if (!period || period < 1) {
     return []
@@ -427,6 +495,8 @@ function App() {
     balance: STARTING_BALANCE,
     closedTrades: 0,
   })
+  const [sessionJournal, setSessionJournal] = useState([])
+  const [skipCount, setSkipCount] = useState(0)
   const [lotSize, setLotSize] = useState('1')
   const [indicatorSettings, setIndicatorSettings] = useState(DEFAULT_INDICATORS)
   const [setupDateInput, setSetupDateInput] = useState('')
@@ -578,6 +648,12 @@ function App() {
       : 0
   const accountEquity = account.balance + unrealizedPnL
   const isAccountBlown = account.balance <= 0
+  const tradeJournal = sessionJournal.filter((entry) => entry.type === 'trade')
+  const winCount = tradeJournal.filter((entry) => entry.profitLoss > 0).length
+  const lossCount = tradeJournal.filter((entry) => entry.profitLoss < 0).length
+  const realizedPnL = tradeJournal.reduce((total, entry) => total + entry.profitLoss, 0)
+  const totalDecisions = tradeJournal.length + skipCount
+  const winRate = tradeJournal.length > 0 ? (winCount / tradeJournal.length) * 100 : 0
 
   const smaPeriod = Number(indicatorSettings.smaPeriod)
   const rsiPeriod = Number(indicatorSettings.rsiPeriod)
@@ -740,6 +816,33 @@ function App() {
         balance: current.balance + profitLoss,
         closedTrades: current.closedTrades + 1,
       }))
+      const closedTrade = {
+        direction,
+        setupTime: setupCandle.time,
+        lotSize: parsedLotSize,
+        entryPrice,
+        stopLoss,
+        takeProfit,
+        status: 'closed',
+        exitPrice: exit.price,
+        exitTime: revealedCandle.time,
+        exitLabel: exit.label,
+        exitTone: exit.tone,
+        exitReason: exit.reason,
+        profitLoss,
+      }
+      setSessionJournal((current) =>
+        appendJournalEntry(
+          current,
+          createJournalEntry({
+            type: 'trade',
+            timeframe,
+            setupCandle,
+            exitCandle: revealedCandle,
+            trade: closedTrade,
+          }),
+        ),
+      )
     }
 
     setRound((currentRound) => ({
@@ -782,6 +885,28 @@ function App() {
         balance: current.balance + profitLoss,
         closedTrades: current.closedTrades + 1,
       }))
+      const closedTrade = {
+        ...activeTrade,
+        status: 'closed',
+        exitPrice: exit.price,
+        exitTime: revealedCandle.time,
+        exitLabel: exit.label,
+        exitTone: exit.tone,
+        exitReason: exit.reason,
+        profitLoss,
+      }
+      setSessionJournal((current) =>
+        appendJournalEntry(
+          current,
+          createJournalEntry({
+            type: 'trade',
+            timeframe,
+            setupCandle,
+            exitCandle: revealedCandle,
+            trade: closedTrade,
+          }),
+        ),
+      )
 
       setRound((currentRound) => ({
         ...currentRound,
@@ -806,6 +931,29 @@ function App() {
     }))
   }
 
+  function handleSkipSetup() {
+    if (activeTrade?.status === 'open' || !nextHiddenCandle || isAccountBlown) {
+      return
+    }
+
+    setSkipCount((current) => current + 1)
+    setSessionJournal((current) =>
+      appendJournalEntry(
+        current,
+        createJournalEntry({
+          type: 'skip',
+          timeframe,
+          setupCandle,
+        }),
+      ),
+    )
+    setRound((currentRound) => ({
+      ...currentRound,
+      visibleCount: currentRound.visibleCount + 1,
+      trade: null,
+    }))
+  }
+
   function handleResetRound() {
     const nextRound = createRoundStateFromSetupTime(
       activeCandles,
@@ -820,6 +968,8 @@ function App() {
         balance: STARTING_BALANCE,
         closedTrades: 0,
       })
+      setSessionJournal([])
+      setSkipCount(0)
     }
   }
 
@@ -1223,6 +1373,14 @@ function App() {
                 {option}
               </button>
             ))}
+            <button
+              type="button"
+              className="prediction-button skip"
+              onClick={handleSkipSetup}
+              disabled={activeTrade?.status === 'open' || !nextHiddenCandle || isAccountBlown}
+            >
+              skip
+            </button>
           </div>
 
           <div className="action-buttons">
@@ -1244,12 +1402,13 @@ function App() {
           </div>
         </aside>
 
-        <div className="info-stack">
+          <div className="info-stack">
           <div className="result-card">
             <span className="status-label">Account</span>
             <strong>{formatCurrency(account.balance)}</strong>
             <p>Starting balance: {formatCurrency(STARTING_BALANCE)}</p>
             <p>Closed trades: {account.closedTrades}</p>
+            <p>Session skips: {skipCount}</p>
             <p>
               Open equity:{' '}
               <strong>{formatCurrency(accountEquity)}</strong>
@@ -1307,6 +1466,65 @@ function App() {
                   <strong>{formatCurrency(unrealizedPnL)}</strong>
                 </p>
               </>
+            )}
+          </div>
+
+          <div className="note-card">
+            <span className="status-label">Session stats</span>
+            <strong>{totalDecisions ? `${totalDecisions} decisions logged` : 'No decisions yet'}</strong>
+            <div className="stats-grid">
+              <div className="stat-chip">
+                <span>Wins</span>
+                <strong>{winCount}</strong>
+              </div>
+              <div className="stat-chip">
+                <span>Losses</span>
+                <strong>{lossCount}</strong>
+              </div>
+              <div className="stat-chip">
+                <span>Win rate</span>
+                <strong>{formatPercent(winRate)}</strong>
+              </div>
+              <div className="stat-chip">
+                <span>Realized P/L</span>
+                <strong className={realizedPnL >= 0 ? 'result-success' : 'result-danger'}>
+                  {formatSignedCurrency(realizedPnL)}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="note-card">
+            <span className="status-label">Journal</span>
+            {sessionJournal.length === 0 ? (
+              <p>Buy, sell, or skip a setup to start building the session log.</p>
+            ) : (
+              <div className="journal-list">
+                {sessionJournal.map((entry) => (
+                  <article key={entry.id} className="journal-item">
+                    <div className="journal-row">
+                      <strong>{entry.resultLabel}</strong>
+                      <span className="journal-time">{entry.setupLabel}</span>
+                    </div>
+                    <p>
+                      {entry.direction.toUpperCase()} on {entry.timeframe.toUpperCase()}
+                    </p>
+                    <p>{entry.detail}</p>
+                    {entry.type === 'trade' ? (
+                      <p>
+                        {entry.exitLabel ? `Exit ${entry.exitLabel}` : 'Awaiting exit'} ·{' '}
+                        <strong
+                          className={
+                            entry.profitLoss >= 0 ? 'result-success' : 'result-danger'
+                          }
+                        >
+                          {formatSignedCurrency(entry.profitLoss)}
+                        </strong>
+                      </p>
+                    ) : null}
+                  </article>
+                ))}
+              </div>
             )}
           </div>
 

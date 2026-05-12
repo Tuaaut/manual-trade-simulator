@@ -594,7 +594,7 @@
 }
 
 .prediction-buttons {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-bottom: 18px;
 }
 
@@ -648,6 +648,12 @@
 .prediction-button.skip.selected {
   background: rgba(232, 170, 20, 0.26);
   border-color: rgba(232, 170, 20, 0.7);
+}
+
+.prediction-button.skip {
+  background: rgba(241, 177, 37, 0.08);
+  border-color: rgba(241, 177, 37, 0.2);
+  color: #ffe2a0;
 }
 
 .primary-action,
@@ -758,6 +764,68 @@
 .small-action {
   align-self: end;
   min-height: 46px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.stat-chip {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stat-chip span {
+  color: #8ea0b9;
+  font-size: 0.83rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.stat-chip strong {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.journal-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.journal-item {
+  padding: 14px 15px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.journal-item strong {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.journal-item p {
+  margin: 6px 0 0;
+}
+
+.journal-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.journal-time {
+  color: #8ea0b9;
+  font-size: 0.86rem;
 }
 
 .indicator-dropdown {
@@ -896,7 +964,8 @@
     grid-template-columns: 1fr;
   }
 
-  .trade-input-grid {
+  .trade-input-grid,
+  .stats-grid {
     grid-template-columns: 1fr;
   }
 
